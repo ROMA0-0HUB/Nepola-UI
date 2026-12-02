@@ -22,8 +22,6 @@ local CONFIG = {
 	Name       = "NEBULA",
 	Tagline    = "GLASS INTERFACE",
 	Version    = "v3.0",
-	RequireKey = true,            -- false = زر الدخول يكمّل بدون مفتاح
-	Key        = "NEBULA-2026",   -- المفتاح
 	ToggleKey  = Enum.KeyCode.RightShift,
 }
 
@@ -40,6 +38,7 @@ local THEME = {
 
 local WHITE  = Color3.new(1, 1, 1)
 local CIRCLE = UDim.new(1, 0)
+local INITIAL = utf8.char(utf8.codepoint(CONFIG.Name, 1)) -- logo letter
 
 ----------------------------------------------------------------
 -- GUI ROOT
@@ -205,15 +204,18 @@ local function buildMenu()
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(620, 390),
 		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
 		Parent = gui,
 	}, {
 		corner(20),
-		gradient(Color3.fromRGB(32, 34, 62), Color3.fromRGB(11, 13, 24), 35),
 	})
 	local uiScale = new("UIScale", {Scale = fitScale * 0.86, Parent = main})
+	local bg = new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.12,
+		BorderSizePixel = 0, Parent = main,
+	}, { corner(20), gradient(Color3.fromRGB(32, 34, 62), Color3.fromRGB(11, 13, 24), 35) })
 	local mainStroke = stroke(WHITE, 0.45, 1.5)
 	mainStroke.Parent = main
 	spinGradient(mainStroke)
@@ -228,7 +230,7 @@ local function buildMenu()
 
 	-- top bar
 	local top = new("Frame", {Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1, Parent = main})
-	local titleText = "✦  " .. CONFIG.Name
+	local titleText = CONFIG.Name
 	label(top, {
 		Position = UDim2.fromOffset(18, 0), Size = UDim2.new(0, 220, 1, 0),
 		Text = titleText, Font = Enum.Font.GothamBold, TextSize = 20,
@@ -259,8 +261,8 @@ local function buildMenu()
 		b.MouseLeave:Connect(function() tween(b, {BackgroundColor3 = WHITE, BackgroundTransparency = 0.92}, 0.15) end)
 		b.MouseButton1Click:Connect(fn)
 	end
-	topButton("✕", -14, THEME.Bad, function() closeUI() end)
-	topButton("–", -52, THEME.Accent, function() setOpen(false) end)
+	topButton("X", -14, THEME.Bad, function() closeUI() end)
+	topButton("-", -52, THEME.Accent, function() setOpen(false) end)
 
 	-- sidebar + content
 	local sidebar = new("Frame", {
@@ -510,7 +512,7 @@ local function buildMenu()
 		mainStroke.Enabled = v
 	end)
 	slider(visuals, "Window transparency", 0, 0.6, 0.12, 2, function(v)
-		main.BackgroundTransparency = v
+		bg.BackgroundTransparency = v
 	end)
 	-- YOUR TOGGLES / SLIDERS HERE
 
@@ -532,7 +534,7 @@ local function buildMenu()
 	infoCard(about, "Made for you", "Colors live in THEME at the top of the script. Change them to restyle everything.", 84)
 
 	-- SIDEBAR TABS --------------------------------------------------
-	local tabs = { {"Home", "⌂"}, {"Visuals", "◈"}, {"Settings", "⚙"}, {"About", "✦"} }
+	local tabs = { {"Home"}, {"Visuals"}, {"Settings"}, {"About"} }
 
 	local pill = new("Frame", {
 		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 40),
@@ -562,7 +564,7 @@ local function buildMenu()
 		local y = 8 + (i - 1) * 46
 		local b = new("TextButton", {
 			Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 40),
-			BackgroundTransparency = 1, Text = t[2] .. "   " .. t[1], Font = Enum.Font.GothamSemibold,
+			BackgroundTransparency = 1, Text = t[1], Font = Enum.Font.GothamSemibold,
 			TextSize = 14, TextColor3 = THEME.Sub, TextXAlignment = Enum.TextXAlignment.Left,
 			AutoButtonColor = false, Parent = sidebar,
 		}, { new("UIPadding", {PaddingLeft = UDim.new(0, 16)}) })
@@ -573,7 +575,7 @@ local function buildMenu()
 	-- OPEN / CLOSE / DRAG -------------------------------------------
 	local orb = new("TextButton", {
 		Size = UDim2.fromOffset(50, 50), Position = UDim2.new(0, 18, 0.5, -25),
-		BackgroundColor3 = THEME.Accent, BackgroundTransparency = 0.25, Text = "✦", TextSize = 24,
+		BackgroundColor3 = THEME.Accent, BackgroundTransparency = 0.25, Text = INITIAL, TextSize = 24,
 		Font = Enum.Font.GothamBold, TextColor3 = WHITE, AutoButtonColor = false,
 		Visible = false, BorderSizePixel = 0, Parent = gui,
 	}, { corner(CIRCLE), stroke(WHITE, 0.6, 1.5) })
@@ -690,16 +692,19 @@ local function buildLogin(onSuccess)
 	end
 
 	-- card
-	local loginScale = math.clamp(math.min(viewport().X / 420, viewport().Y / 390), 0.6, 1)
+	local loginScale = math.clamp(math.min(viewport().X / 420, viewport().Y / 340), 0.6, 1)
 	local card = new("CanvasGroup", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(380, 356), BackgroundColor3 = WHITE, BackgroundTransparency = 0.1,
+		Size = UDim2.fromOffset(380, 312), BackgroundColor3 = WHITE, BackgroundTransparency = 1,
 		BorderSizePixel = 0, GroupTransparency = 1, ZIndex = 2, Parent = gui,
 	}, {
 		corner(24),
-		gradient(Color3.fromRGB(36, 36, 68), Color3.fromRGB(12, 14, 26), 40),
 	})
 	local cardScale = new("UIScale", {Scale = loginScale * 0.85, Parent = card})
+	new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.1,
+		BorderSizePixel = 0, Parent = card,
+	}, { corner(24), gradient(Color3.fromRGB(36, 36, 68), Color3.fromRGB(12, 14, 26), 40) })
 	local cardStroke = stroke(WHITE, 0.35, 2)
 	cardStroke.Parent = card
 	spinGradient(cardStroke)
@@ -716,7 +721,7 @@ local function buildLogin(onSuccess)
 	ring.Parent = logo
 	spinGradient(ring)
 	local star = label(logo, {
-		Size = UDim2.fromScale(1, 1), Text = "✦", TextSize = 30, Font = Enum.Font.GothamBold,
+		Size = UDim2.fromScale(1, 1), Text = INITIAL, TextSize = 30, Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = WHITE,
 	})
 	TweenService:Create(star, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {TextSize = 36}):Play()
@@ -779,89 +784,47 @@ local function buildLogin(onSuccess)
 
 	-- form
 	local form = new("CanvasGroup", {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 206), Size = UDim2.new(1, -60, 0, 144),
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 206), Size = UDim2.new(1, -60, 0, 92),
 		BackgroundTransparency = 1, GroupTransparency = 1, Parent = card,
 	})
 	task.delay(titleDone, function()
 		tween(form, {GroupTransparency = 0, Position = UDim2.new(0.5, 0, 0, 194)}, 0.6)
 	end)
 
-	local inputFrame = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92,
-		BorderSizePixel = 0, Visible = CONFIG.RequireKey, Parent = form,
-	}, { corner(12) })
-	local inputStroke = stroke(THEME.Accent, 0.6, 1.5)
-	inputStroke.Parent = inputFrame
-	label(inputFrame, {
-		Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(22, 46), Text = "🔑",
-		TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local box = new("TextBox", {
-		Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -56, 1, 0), BackgroundTransparency = 1,
-		Text = "", PlaceholderText = "Enter your key", PlaceholderColor3 = THEME.Sub, ClearTextOnFocus = false,
-		TextColor3 = THEME.Text, Font = Enum.Font.GothamMedium, TextSize = 14,
-		TextXAlignment = Enum.TextXAlignment.Left, Parent = inputFrame,
-	})
-	box.Focused:Connect(function() tween(inputStroke, {Color = THEME.Accent2, Transparency = 0.1}, 0.2) end)
-
 	local btnScale = new("UIScale")
-	local loginBtn = new("TextButton", {
-		Position = UDim2.fromOffset(0, CONFIG.RequireKey and 58 or 20), Size = UDim2.new(1, 0, 0, 46),
-		BackgroundColor3 = WHITE, Text = CONFIG.RequireKey and "LOGIN" or "CONTINUE",
+	local continueBtn = new("TextButton", {
+		Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 46),
+		BackgroundColor3 = WHITE, Text = "CONTINUE",
 		Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = WHITE, AutoButtonColor = false,
 		BorderSizePixel = 0, Parent = form,
 	}, { corner(12), gradient(THEME.Accent, THEME.Accent2, 15), btnScale })
-	pressFx(loginBtn, btnScale)
+	pressFx(continueBtn, btnScale)
 
-	local barY = CONFIG.RequireKey and 116 or 78
 	local bar = new("Frame", {
-		Position = UDim2.fromOffset(0, barY), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = WHITE,
+		Position = UDim2.fromOffset(0, 58), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = WHITE,
 		BackgroundTransparency = 0.9, BorderSizePixel = 0, Parent = form,
 	}, { corner(CIRCLE) })
 	local fill = new("Frame", {
 		Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = bar,
 	}, { corner(CIRCLE), gradient(THEME.Accent, THEME.Accent2, 0) })
 	local status = label(form, {
-		Position = UDim2.fromOffset(0, barY + 10), Size = UDim2.new(1, 0, 0, 18), Text = "",
+		Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 18), Text = "",
 		TextSize = 12, TextColor3 = THEME.Sub, Font = Enum.Font.GothamMedium,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 
-	local function setStatus(text, color)
-		status.Text = text
-		status.TextColor3 = color or THEME.Sub
-	end
-
-	local function shake(obj)
-		task.spawn(function()
-			local origin = obj.Position
-			for i = 1, 4 do
-				tween(obj, {Position = origin + UDim2.fromOffset(i % 2 == 0 and 8 or -8, 0)}, 0.05)
-				task.wait(0.05)
-			end
-			tween(obj, {Position = origin}, 0.06)
-		end)
-	end
-
 	local busy = false
-	local function attempt()
+	continueBtn.MouseButton1Click:Connect(function()
 		if busy then return end
-		if CONFIG.RequireKey then
-			local key = box.Text:gsub("%s+", "")
-			if key ~= CONFIG.Key then
-				setStatus("✕  Invalid key, try again", THEME.Bad)
-				shake(inputFrame)
-				return
-			end
-		end
 		busy = true
-		loginBtn.Text = "..."
-		setStatus("Verifying…", THEME.Sub)
-		tween(fill, {Size = UDim2.fromScale(1, 1)}, 1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-		task.wait(1.35)
-		loginBtn.Text = "✓"
-		setStatus("✓  Welcome, " .. player.DisplayName, THEME.Good)
-		task.wait(0.8)
+		continueBtn.Text = "..."
+		status.Text = "Loading..."
+		tween(fill, {Size = UDim2.fromScale(1, 1)}, 1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		task.wait(1.25)
+		continueBtn.Text = "READY"
+		status.Text = "Welcome, " .. player.DisplayName
+		status.TextColor3 = THEME.Good
+		task.wait(0.7)
 
 		alive = false
 		tween(card, {GroupTransparency = 1}, 0.45)
@@ -872,13 +835,7 @@ local function buildLogin(onSuccess)
 		card:Destroy()
 		backdrop:Destroy()
 		onSuccess()
-	end
-
-	box.FocusLost:Connect(function(enterPressed)
-		tween(inputStroke, {Color = THEME.Accent, Transparency = 0.6}, 0.2)
-		if enterPressed then attempt() end
 	end)
-	loginBtn.MouseButton1Click:Connect(attempt)
 end
 
 buildLogin(buildMenu)
