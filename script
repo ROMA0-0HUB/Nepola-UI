@@ -3,7 +3,7 @@
 	- Animated login (orbiting logo, letter wave, step-by-step loader)
 	- Glass menu: staggered page animations, ripple buttons, toast notifications
 	- Settings: accent presets, custom hue, rainbow mode, transparency, animation speed,
-	  particles, FPS overlay, rebindable toggle key, auto-save
+	  particles, FPS overlay, rebindable toggle key, auto-save, saved profiles
 ]]
 
 local Players          = game:GetService("Players")
@@ -770,7 +770,7 @@ local function inputBox(scroll, name, placeholder, defaultText, callback)
 	if callback then
 		box:GetPropertyChangedSignal("Text"):Connect(function() task.spawn(callback, box.Text, true) end)
 	end
-	return {Get = function() return box.Text end}
+	return {Get = function() return box.Text end, Set = function(t) box.Text = t end}
 end
 
 local function animateIn(scroll)
@@ -1629,7 +1629,7 @@ local function buildMenu()
 			applySpeed()
 		end
 	end)
-	slider(home, "قيمة السرعة", 16, 500, speedVal, 0, function(v)
+	local sSpeed = slider(home, "قيمة السرعة", 16, 500, speedVal, 0, function(v)
 		speedVal = v
 		if highSpeed then applySpeed() end
 	end)
@@ -1638,7 +1638,7 @@ local function buildMenu()
 		noCooldownEnabled = v
 		if v then applyNoCooldown() end
 	end)
-	local tInvis = toggle(home, "الاختفاء", "إخفاء شخصيتك محلياً", false, function(v)
+	local tInvis = toggle(home, "الاختفاء", "إخفاء شخصيتك", false, function(v)
 		invisEnabled = v
 		setInvisible(v)
 	end)
@@ -1870,12 +1870,6 @@ local function buildMenu()
 	local tAim = toggle(footballTab, "Aimlock على الكرة", "توجيه الكاميرا نحو الكرة", false, function(v) ballAimlock = v end)
 	local tStick = toggle(footballTab, "الكرة تلتصق فيك", "إبقاء الكرة أمامك", false, function(v) ballStick = v end)
 	local tMagnet = toggle(footballTab, "مغناطيس الكرة", "سحب الكرة نحوك تلقائياً عند قربها", false, function(v) ballMagnet = v end)
-	section(footballTab, "Reset")
-	buttonRow(footballTab, {{"إيقاف الكل", function()
-		tSpeed.Set(false); tInvis.Set(false); tNoCd.Set(false)
-		tNoClip.Set(false); tAim.Set(false); tStick.Set(false); tMagnet.Set(false)
-		notify("Nepola", "تم إيقاف جميع الخصائص", "good")
-	end, danger = true}})
 
 	connect(RunService.RenderStepped, function()
 		if ballAimlock then
@@ -2056,29 +2050,155 @@ local function buildMenu()
 		end, {size = UDim2.fromOffset(110, 32), pos = UDim2.new(1, -124, 0.5, -16), radius = 10, textSize = 12})
 	end
 
-	section(settings, "Danger zone")
-	buttonRow(settings, {
-		{"Reset settings", function()
-			for k, v in pairs(DEFAULTS) do SETTINGS[k] = v end
-			resolveKey()
-			keyBtn.Text = CONFIG.ToggleKey.Name
+	-- Saved Profiles ------------------------------------------------
+	section(settings, "Saved Profiles")
+
+	local PROFILE_FILE = "NepolaGlass_profiles.json"
+	local profiles = {}
+	pcall(function()
+		if typeof(isfile) == "function" and isfile(PROFILE_FILE) then
+			local data = HttpService:JSONDecode(readfile(PROFILE_FILE))
+			if typeof(data) == "table" then profiles = data end
+		end
+	end)
+	local function saveProfiles()
+		if typeof(writefile) ~= "function" then return end
+		pcall(function() writefile(PROFILE_FILE, HttpService:JSONEncode(profiles)) end)
+	end
+
+	local function snapshot()
+		local d = {}
+		for k in pairs(DEFAULTS) do
+			if k ~= "Key" then d[k] = SETTINGS[k] end
+		end
+		d.SpeedOn, d.SpeedVal = tSpeed.Get(), speedVal
+		d.NoCd, d.Invis = tNoCd.Get(), tInvis.Get()
+		d.BallNoClip, d.BallAim = tNoClip.Get(), tAim.Get()
+		d.BallStick, d.BallMagnet = tStick.Get(), tMagnet.Get()
+		return d
+	end
+
+	local function applyProfile(d)
+		local function g(k, def)
+			local v = d[k]
+			if typeof(v) == typeof(def) then return v end
+			return def
+		end
+		-- الألوان
+		SETTINGS.Preset = PRESETS[g("Preset", 1)] and g("Preset", 1) or 1
+		SETTINGS.Hue = g("Hue", -1)
+		local rb = g("Rainbow", false)
+		ctl.rainbow.Set(rb)
+		if not rb then
 			setAccentFromSettings()
 			applyTheme(true)
-			updateSwatches()
-			ctl.rainbow.Set(false)
-			ctl.trans.Set(DEFAULTS.Transparency, true)
-			ctl.bspeed.Set(DEFAULTS.BorderSpeed, true)
-			ctl.anim.Set(DEFAULTS.AnimSpeed, true)
-			ctl.glow.Set(true); ctl.border.Set(true); ctl.particles.Set(true)
-			ctl.blur.Set(false); ctl.notifs.Set(true); ctl.overlay.Set(false)
-			ctl.scale.Set(fitScale, true)
-			SETTINGS.Scale = 0
-			ctl.hue.Set(select(1, THEME.Accent:ToHSV()) * 360, false)
-			saveSettings()
-			notify("Settings", "تمت إعادة الضبط", "good")
+			local h = SETTINGS.Hue >= 0 and SETTINGS.Hue or select(1, THEME.Accent:ToHSV())
+			ctl.hue.Set(h * 360, false)
+		end
+		updateSwatches()
+		-- الإعدادات
+		ctl.trans.Set(g("Transparency", DEFAULTS.Transparency), true)
+		ctl.bspeed.Set(g("BorderSpeed", DEFAULTS.BorderSpeed), true)
+		ctl.anim.Set(g("AnimSpeed", DEFAULTS.AnimSpeed), true)
+		ctl.glow.Set(g("Glow", true))
+		ctl.border.Set(g("Border", true))
+		ctl.particles.Set(g("Particles", true))
+		ctl.blur.Set(g("Blur", false))
+		ctl.notifs.Set(g("Notifs", true))
+		ctl.overlay.Set(g("Overlay", false))
+		local sc = g("Scale", 0)
+		ctl.scale.Set(sc > 0 and math.clamp(sc, 0.5, 1.4) or fitScale, true)
+		SETTINGS.Scale = sc
+		-- الخصائص
+		sSpeed.Set(math.clamp(g("SpeedVal", 120), 16, 500), true)
+		tSpeed.Set(g("SpeedOn", false))
+		tNoCd.Set(g("NoCd", false))
+		tInvis.Set(g("Invis", false))
+		tNoClip.Set(g("BallNoClip", false))
+		tAim.Set(g("BallAim", false))
+		tStick.Set(g("BallStick", false))
+		tMagnet.Set(g("BallMagnet", false))
+		saveSettings()
+	end
+
+	local nameBox = inputBox(settings, "اسم الحفظ", "اكتب اسم...", "", nil)
+
+	local plist
+	local refreshProfiles
+	buttonRow(settings, {
+		{"حفظ الإعدادات الحالية", function()
+			local name = (nameBox.Get() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if name == "" then
+				notify("اكتب اسم", "حط اسم للحفظ أولاً", "warn")
+				return
+			end
+			profiles[name] = snapshot()
+			saveProfiles()
+			refreshProfiles()
+			notify("تم الحفظ", name, "good")
 		end},
-		{"Unload UI", function() closeUI() end, danger = true},
 	})
+
+	do
+		local r = newRow(settings, 176)
+		plist = new("ScrollingFrame", {
+			Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -16),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+			ScrollBarImageColor3 = THEME.Accent, CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = r,
+		}, {
+			new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}),
+			new("UIPadding", {PaddingRight = UDim.new(0, 6)}),
+		})
+		bindTheme(plist, "ScrollBarImageColor3", "Accent")
+	end
+
+	refreshProfiles = function()
+		for _, c in ipairs(plist:GetChildren()) do
+			if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
+		end
+		local names = {}
+		for n in pairs(profiles) do table.insert(names, n) end
+		table.sort(names)
+		if #names == 0 then
+			label(plist, {
+				Size = UDim2.new(1, 0, 0, 40), Text = "لا توجد حفظات بعد",
+				TextColor3 = THEME.Sub, TextXAlignment = Enum.TextXAlignment.Center, TextSize = 13,
+			})
+			return
+		end
+		for i, name in ipairs(names) do
+			local item = new("TextButton", {
+				Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93,
+				Text = "", AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = i, Parent = plist,
+			}, {corner(10)})
+			local ist = stroke(THEME.Glass, 0.8)
+			ist.Parent = item
+			label(item, {
+				Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -70, 1, 0),
+				Text = name, Font = Enum.Font.GothamBold, TextSize = 13,
+			})
+			local del = new("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
+				Size = UDim2.fromOffset(28, 28), BackgroundColor3 = THEME.Bad, BackgroundTransparency = 0.7,
+				Text = "X", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = THEME.Text,
+				AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 3, Parent = item,
+			}, {corner(8)})
+			item.MouseEnter:Connect(function() tween(ist, {Transparency = 0.4}, 0.12) end)
+			item.MouseLeave:Connect(function() tween(ist, {Transparency = 0.8}, 0.15) end)
+			item.MouseButton1Click:Connect(function()
+				applyProfile(profiles[name])
+				notify("تم التحميل", name, "good")
+			end)
+			del.MouseButton1Click:Connect(function()
+				profiles[name] = nil
+				saveProfiles()
+				refreshProfiles()
+				notify("تم الحذف", name, "warn")
+			end)
+		end
+	end
+	refreshProfiles()
 
 	----------------------------------------------------------------
 	-- ABOUT
