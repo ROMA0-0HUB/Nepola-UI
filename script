@@ -194,10 +194,10 @@ local function viewport()
 end
 
 local function pressFx(btn, scaleObj)
-	btn.MouseEnter:Connect(function() tween(scaleObj, {Scale = 1.04}, 0.15) end)
+	btn.MouseEnter:Connect(function() tween(scaleObj, {Scale = 1.03}, 0.15) end)
 	btn.MouseLeave:Connect(function() tween(scaleObj, {Scale = 1}, 0.15) end)
-	btn.MouseButton1Down:Connect(function() tween(scaleObj, {Scale = 0.96}, 0.08) end)
-	btn.MouseButton1Up:Connect(function() tween(scaleObj, {Scale = 1.04}, 0.08) end)
+	btn.MouseButton1Down:Connect(function() tween(scaleObj, {Scale = 0.97}, 0.08) end)
+	btn.MouseButton1Up:Connect(function() tween(scaleObj, {Scale = 1.03}, 0.08) end)
 end
 
 local function glow(parent, color, size, pos)
@@ -922,13 +922,13 @@ local function buildMenu()
 		})
 		local holder = new("Frame", {
 			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
-			Size = UDim2.new(0.52, 0, 0, 32), BackgroundColor3 = Color3.fromRGB(22, 24, 44), BackgroundTransparency = 0.25,
+			Size = UDim2.new(0.52, 0, 0, 32), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92,
 			BorderSizePixel = 0, Parent = r,
-		}, { corner(9), stroke(Color3.fromRGB(190, 180, 255), 0.65) })
+		}, { corner(9), stroke(Color3.fromRGB(190, 180, 255), 0.75) })
 		local box = new("TextBox", {
 			Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(7, 0),
 			BackgroundTransparency = 1, Text = defaultText or "", PlaceholderText = placeholder or "",
-			PlaceholderColor3 = Color3.fromRGB(175, 180, 210), TextColor3 = WHITE, Font = Enum.Font.GothamMedium,
+			PlaceholderColor3 = THEME.Sub, TextColor3 = THEME.Text, Font = Enum.Font.GothamMedium,
 			TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
 			Parent = holder,
 		})
@@ -939,17 +939,27 @@ local function buildMenu()
 	end
 	local function button(scroll, text, callback)
 		local scale = new("UIScale")
+		local btnStroke = stroke(Color3.fromRGB(190, 180, 255), 0.65, 1)
+		local btnGrad = gradient(Color3.fromRGB(139, 108, 255), Color3.fromRGB(64, 207, 255), 20)
+		btnGrad.Transparency = NumberSequence.new(0.25)
 		local btn = new("TextButton", {
-			Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = WHITE, BackgroundTransparency = 0.08,
-			Text = text, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = WHITE,
-			TextStrokeColor3 = Color3.fromRGB(12, 10, 26), TextStrokeTransparency = 0.15,
+			Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = WHITE, BackgroundTransparency = 0.82,
+			Text = text, Font = Enum.Font.GothamSemibold, TextSize = 14, TextColor3 = THEME.Text,
 			AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = #scroll:GetChildren(), Parent = scroll,
 		}, {
 			corner(12),
-			gradient(Color3.fromRGB(108, 78, 235), Color3.fromRGB(36, 165, 230), 20),
-			stroke(WHITE, 0.65, 1),
+			btnGrad,
+			btnStroke,
 			scale,
 		})
+		btn.MouseEnter:Connect(function()
+			tween(btn, {BackgroundTransparency = 0.68}, 0.15)
+			tween(btnStroke, {Transparency = 0.35}, 0.15)
+		end)
+		btn.MouseLeave:Connect(function()
+			tween(btn, {BackgroundTransparency = 0.82}, 0.15)
+			tween(btnStroke, {Transparency = 0.65}, 0.15)
+		end)
 		pressFx(btn, scale)
 		btn.MouseButton1Click:Connect(function() if callback then task.spawn(callback) end end)
 		return btn
@@ -1048,7 +1058,7 @@ local function buildMenu()
 			plrL.Text = tostring(#Players:GetPlayers())
 		end
 	end)
-	section(home, "Movement")
+	section(home, "Speed Controls")
 	toggle(home, "تفعيل السرعة العالية", "تثبيت سرعة الحركة", false, function(v)
 		highSpeed = v
 		if not v then
@@ -1065,6 +1075,7 @@ local function buildMenu()
 			if highSpeed then applySpeed() end
 		end
 	end)
+	section(home, "Character Abilities")
 	button(home, "الطيران (FLY GUI V3)", function()
 		openFlyGui()
 	end)
@@ -1074,18 +1085,17 @@ local function buildMenu()
 	end)
 	-- 4. اللاعبين
 	local playersTab = createPage("Players")
-	section(playersTab, "4. اللاعبين")
+	section(playersTab, "Player List")
 	local _, plrListLbl = infoCard(playersTab, "قائمة اللاعبين", "اضغط تحديث قائمة اللاعبين", 66)
-	local plrInput = inputBox(playersTab, "اسم اللاعب", "اكتب اسم اللاعب...", "", nil)
-	local function refreshPlayers()
+	button(playersTab, "تحديث قائمة اللاعبين", function()
 		local t = {}
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p ~= player then table.insert(t, p.DisplayName .. " (@" .. p.Name .. ")") end
 		end
 		plrListLbl.Text = #t > 0 and table.concat(t, " | ") or "لا يوجد لاعبون آخرون"
-	end
-	refreshPlayers()
-	button(playersTab, "تحديث قائمة اللاعبين", refreshPlayers)
+	end)
+	section(playersTab, "Target Actions")
+	local plrInput = inputBox(playersTab, "اسم اللاعب", "اكتب اسم اللاعب...", "", nil)
 	button(playersTab, "انتقال إلى لاعب", function()
 		local target = findPlayer(plrInput.Get())
 		local _, _, myHrp = getChar()
@@ -1104,6 +1114,7 @@ local function buildMenu()
 		local target = findPlayer(plrInput.Get())
 		if target then pcall(function() target:Kick("Kicked") end) end
 	end)
+	section(playersTab, "Server Actions")
 	button(playersTab, "طرد جميع اللاعبين", function()
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p ~= player then pcall(function() p:Kick("Kicked") end) end
@@ -1114,7 +1125,7 @@ local function buildMenu()
 	end)
 	-- 5. الإضافات
 	local extrasTab = createPage("Extras")
-	section(extrasTab, "5. الإضافات")
+	section(extrasTab, "Avatars")
 	button(extrasTab, "تحميل السكنات", function()
 		for _, p in ipairs(Players:GetPlayers()) do
 			task.spawn(function()
@@ -1125,6 +1136,7 @@ local function buildMenu()
 			end)
 		end
 	end)
+	section(extrasTab, "Graphics")
 	toggle(extrasTab, "الجرافيك الخيالي (RTX)", "إضاءة وتباين وظلال وأجواء محسّنة", false, function(v)
 		pcall(function()
 			if v then
@@ -1231,14 +1243,10 @@ local function buildMenu()
 			end
 		end)
 	end)
-	-- 6. Blue Lock
-	local blueLockTab = createPage("Blue Lock")
-	section(blueLockTab, "6. Blue Lock")
-	local ballNoClip, ballAimlock, ballStick = false, false, false
-	local tNoClip = toggle(blueLockTab, "الكرة تخترق اللاعبين", "إلغاء اصطدام الكرة", false, function(v) ballNoClip = v end)
-	local tAim = toggle(blueLockTab, "Aimlock على الكرة", "توجيه الكاميرا نحو الكرة", false, function(v) ballAimlock = v end)
-	local tStick = toggle(blueLockTab, "الكرة تلتصق فيك", "إبقاء الكرة أمامك", false, function(v) ballStick = v end)
-	button(blueLockTab, "جلب الكرة", function()
+	-- 6. Football
+	local footballTab = createPage("Football")
+	section(footballTab, "Ball Movement & Teleport")
+	button(footballTab, "جلب الكرة", function()
 		local ball = findBall()
 		local _, _, hrp = getChar()
 		if ball and hrp then
@@ -1248,7 +1256,7 @@ local function buildMenu()
 			end)
 		end
 	end)
-	button(blueLockTab, "الانتقال إلى الكرة", function()
+	button(footballTab, "الانتقال إلى الكرة", function()
 		local ball = findBall()
 		local _, _, hrp = getChar()
 		if ball and hrp then
@@ -1256,7 +1264,19 @@ local function buildMenu()
 			hrp.CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 0))
 		end
 	end)
-	button(blueLockTab, "تسديد (تخترق اللاعبين)", function()
+	button(footballTab, "إيقاف حركة الكرة", function()
+		local ball = findBall()
+		if ball then
+			for _, part in ipairs(getBallParts(ball)) do
+				pcall(function()
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.AssemblyAngularVelocity = Vector3.zero
+				end)
+			end
+		end
+	end)
+	section(footballTab, "Shooting & Assist")
+	button(footballTab, "تسديد (تخترق اللاعبين)", function()
 		local ball = findBall()
 		local _, _, hrp = getChar()
 		if ball and hrp then
@@ -1268,14 +1288,32 @@ local function buildMenu()
 			end
 		end
 	end)
-	button(blueLockTab, "إيقاف الكل", function()
+	button(footballTab, "دفعة سريعة للكرة", function()
+		local ball = findBall()
+		local _, _, hrp = getChar()
+		if ball and hrp then
+			for _, part in ipairs(getBallParts(ball)) do
+				pcall(function()
+					part.AssemblyLinearVelocity = hrp.CFrame.LookVector * 75 + Vector3.new(0, 8, 0)
+				end)
+			end
+		end
+	end)
+	section(footballTab, "Ball Modes")
+	local ballNoClip, ballAimlock, ballStick, ballMagnet = false, false, false, false
+	local tNoClip = toggle(footballTab, "الكرة تخترق اللاعبين", "إلغاء اصطدام الكرة", false, function(v) ballNoClip = v end)
+	local tAim = toggle(footballTab, "Aimlock على الكرة", "توجيه الكاميرا نحو الكرة", false, function(v) ballAimlock = v end)
+	local tStick = toggle(footballTab, "الكرة تلتصق فيك", "إبقاء الكرة أمامك", false, function(v) ballStick = v end)
+	local tMagnet = toggle(footballTab, "مغناطيس الكرة", "سحب الكرة نحوك تلقائياً عند قربها", false, function(v) ballMagnet = v end)
+	section(footballTab, "Reset")
+	button(footballTab, "إيقاف الكل", function()
 		highSpeed = false
 		invisEnabled = false
 		setInvisible(false)
 		local _, hum = getChar()
 		if hum then hum.WalkSpeed = baseSpeed end
-		ballNoClip = false; ballAimlock = false; ballStick = false
-		tNoClip.Set(false); tAim.Set(false); tStick.Set(false)
+		ballNoClip = false; ballAimlock = false; ballStick = false; ballMagnet = false
+		tNoClip.Set(false); tAim.Set(false); tStick.Set(false); tMagnet.Set(false)
 	end)
 	connect(RunService.RenderStepped, function()
 		if ballAimlock then
@@ -1303,6 +1341,19 @@ local function buildMenu()
 					if ball:IsA("Model") then ball:PivotTo(cf)
 					else ball.CFrame = cf; ball.AssemblyLinearVelocity = Vector3.zero end
 				end)
+			end
+		elseif ballMagnet then
+			local _, _, hrp = getChar()
+			if hrp then
+				local pos = ball:IsA("Model") and ball:GetPivot().Position or ball.Position
+				local dir = (hrp.Position + hrp.CFrame.LookVector * 2.5) - pos
+				if dir.Magnitude > 1.5 and dir.Magnitude < 45 then
+					for _, part in ipairs(getBallParts(ball)) do
+						pcall(function()
+							part.AssemblyLinearVelocity = dir.Unit * 55
+						end)
+					end
+				end
 			end
 		end
 	end)
@@ -1332,7 +1383,7 @@ local function buildMenu()
 	infoCard(about, CONFIG.Name .. "  " .. CONFIG.Version, "Modern glass interface with an animated login intro, smooth tabs and clean controls.", 84)
 	infoCard(about, "Made for you", "Colors live in THEME at the top of the script. Change them to restyle everything.", 84)
 	-- SIDEBAR TABS --------------------------------------------------
-	local tabs = { {"Home"}, {"Players"}, {"Extras"}, {"Blue Lock"}, {"Settings"}, {"About"} }
+	local tabs = { {"Home"}, {"Players"}, {"Extras"}, {"Football"}, {"Settings"}, {"About"} }
 	local pill = new("Frame", {
 		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 40),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.55, BorderSizePixel = 0, Parent = sidebar,
