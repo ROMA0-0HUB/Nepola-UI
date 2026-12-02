@@ -20,7 +20,7 @@ local player = Players.LocalPlayer
 ----------------------------------------------------------------
 local CONFIG = {
 	Name       = "NEBULA",
-	Tagline    = "GLASS INTERFACE",
+	Tagline    = "VIP PANEL",
 	Version    = "v3.0",
 	ToggleKey  = Enum.KeyCode.RightShift,
 }
@@ -79,6 +79,7 @@ end
 ----------------------------------------------------------------
 local connections, spinners = {}, {}
 local blur
+local Features = {}
 
 local function connect(signal, fn)
 	local c = signal:Connect(fn)
@@ -93,6 +94,7 @@ connect(RunService.RenderStepped, function(dt)
 end)
 
 local function unload()
+	if Features.StopAllClient then pcall(Features.StopAllClient) end
 	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
 	if blur then blur:Destroy() end
 	gui:Destroy()
@@ -192,17 +194,304 @@ local function glow(parent, color, size, pos)
 end
 
 ----------------------------------------------------------------
+-- SERVER LINK + FEATURES
+----------------------------------------------------------------
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService   = game:GetService("TeleportService")
+
+local Remote = ReplicatedStorage:WaitForChild("NebulaVIP", 10)
+if not Remote then
+	warn("[Nebula] 'NebulaVIP' remote not found - add NebulaVIP_Server.lua to ServerScriptService")
+end
+
+local function fire(action, arg)
+	if Remote then Remote:FireServer(action, arg) end
+end
+
+local lastToast
+local function notify(text, color)
+	if lastToast then lastToast:Destroy() end
+	local t = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 20), Size = UDim2.fromOffset(300, 38),
+		BackgroundColor3 = Color3.fromRGB(20, 22, 40), BackgroundTransparency = 0.1, Text = text,
+		TextColor3 = color or THEME.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
+		BorderSizePixel = 0, ZIndex = 50, Parent = gui,
+	}, { corner(12), stroke(THEME.Accent, 0.5) })
+	lastToast = t
+	tween(t, {Position = UDim2.new(0.5, 0, 1, -28)}, 0.35, Enum.EasingStyle.Back)
+	task.delay(2.6, function()
+		if t.Parent then
+			tween(t, {Position = UDim2.new(0.5, 0, 1, 20), BackgroundTransparency = 1, TextTransparency = 1}, 0.3)
+			task.wait(0.35)
+			t:Destroy()
+		end
+	end)
+end
+
+if Remote then
+	connect(Remote.OnClientEvent, function(kind, text, ok)
+		if kind == "Notify" then notify(text, ok == false and THEME.Bad or THEME.Good) end
+	end)
+end
+
+local function myHum() local c = player.Character return c and c:FindFirstChildOfClass("Humanoid") end
+local function myRoot() local c = player.Character return c and c:FindFirstChild("HumanoidRootPart") end
+
+Features.State = {}
+Features.FlySpeed = 60
+Features.AimFOV = 220
+Features.AimSmooth = 0.35
+
+-- Noclip ---------------------------------------------------------
+local noclipConn
+function Features.Noclip(on)
+	Features.State.Noclip = on
+	if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+	if on then
+		noclipConn = RunService.Stepped:Connect(function()
+			local c = player.Character
+			if not c then return end
+			for _, p in ipairs(c:GetDescendants()) do
+				if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+			end
+		end)
+	else
+		local c = player.Character
+		if c then
+			for _, n in ipairs({"HumanoidRootPart", "Head", "Torso", "UpperTorso", "LowerTorso"}) do
+				local p = c:FindFirstChild(n)
+				if p then p.CanCollide = true end
+			end
+		end
+	end
+end
+
+-- Fly ------------------------------------------------------------
+local flyBV, flyBG, flyConn
+function Features.Fly(on)
+	Features.State.Fly = on
+	if flyConn then flyConn:Disconnect() flyConn = nil end
+	if flyBV then flyBV:Destroy() flyBV = nil end
+	if flyBG then flyBG:Destroy() flyBG = nil end
+	local h, r = myHum(), myRoot()
+	if h then h.PlatformStand = false end
+	if on and h and r then
+		flyBV = Instance.new("BodyVelocity")
+		flyBV.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+		flyBV.Velocity = Vector3.zero
+		flyBV.Parent = r
+		flyBG = Instance.new("BodyGyro")
+		flyBG.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+		flyBG.P = 1e4
+		flyBG.Parent = r
+		h.PlatformStand = true
+		flyConn = RunService.RenderStepped:Connect(function()
+			local cam, hh = workspace.CurrentCamera, myHum()
+			if not (cam and hh and flyBV and flyBV.Parent) then return end
+			local look = cam.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+			local right = flat:Cross(Vector3.yAxis)
+			local mv = hh.MoveDirection
+			local dir = look * mv:Dot(flat) + cam.CFrame.RightVector * mv:Dot(right)
+			flyBV.Velocity = dir * Features.FlySpeed
+			flyBG.CFrame = cam.CFrame
+		end)
+	end
+	if Features.FlyChanged then Features.FlyChanged(on) end
+end
+
+connect(player.CharacterAdded, function()
+	task.wait(0.6)
+	if Features.State.Fly then Features.Fly(true) end
+end)
+
+-- Aimbot / Aim lock / Ball aimlock (one camera loop) --------------
+local lockTarget, ballCache, aimBound = nil, nil, false
+
+local function getTarget(fov)
+	local cam = workspace.CurrentCamera
+	local center = cam.ViewportSize / 2
+	local best, bestDist
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player and not (p.Team and p.Team == player.Team) then
+			local c = p.Character
+			local head = c and c:FindFirstChild("Head")
+			local h = c and c:FindFirstChildOfClass("Humanoid")
+			if head and h and h.Health > 0 then
+				local pos, onScreen = cam:WorldToViewportPoint(head.Position)
+				if onScreen then
+					local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+					if d <= fov and (not bestDist or d < bestDist) then best, bestDist = head, d end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function targetAlive(head)
+	local h = head and head.Parent and head.Parent:FindFirstChildOfClass("Humanoid")
+	return h ~= nil and h.Health > 0
+end
+
+local function ballPart()
+	if ballCache and ballCache:IsDescendantOf(workspace) then return ballCache end
+	local name = (Remote and Remote:GetAttribute("BallName")) or "Ball"
+	local obj = workspace:FindFirstChild(name, true)
+	ballCache = nil
+	if obj then
+		if obj:IsA("BasePart") then ballCache = obj
+		elseif obj:IsA("Model") then ballCache = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true) end
+	end
+	return ballCache
+end
+
+local function aimStep()
+	local cam, st = workspace.CurrentCamera, Features.State
+	if not cam then return end
+	if st.BallAim then
+		local part = ballPart()
+		if part then cam.CFrame = CFrame.lookAt(cam.CFrame.Position, part.Position) end
+	elseif st.AimLock then
+		if not (lockTarget and lockTarget.Parent and targetAlive(lockTarget)) then lockTarget = getTarget(1e5) end
+		if lockTarget then cam.CFrame = CFrame.lookAt(cam.CFrame.Position, lockTarget.Position) end
+	elseif st.Aimbot then
+		local t = getTarget(Features.AimFOV)
+		if t then
+			cam.CFrame = cam.CFrame:Lerp(CFrame.lookAt(cam.CFrame.Position, t.Position), Features.AimSmooth)
+		end
+	end
+end
+
+local function refreshAimLoop()
+	local st = Features.State
+	local any = st.Aimbot or st.AimLock or st.BallAim
+	if any and not aimBound then
+		RunService:BindToRenderStep("NebulaAim", Enum.RenderPriority.Camera.Value + 1, aimStep)
+		aimBound = true
+	elseif not any and aimBound then
+		RunService:UnbindFromRenderStep("NebulaAim")
+		aimBound = false
+	end
+end
+
+function Features.Aimbot(on) Features.State.Aimbot = on refreshAimLoop() end
+function Features.AimLock(on) Features.State.AimLock = on lockTarget = nil refreshAimLoop() end
+function Features.BallAim(on) Features.State.BallAim = on refreshAimLoop() end
+
+-- ESP ------------------------------------------------------------
+local espConns = {}
+local function espAttach(p)
+	if p == player then return end
+	local function apply(c)
+		local old = c:FindFirstChild("NebulaESP")
+		if old then old:Destroy() end
+		local head = c:WaitForChild("Head", 5)
+		if not head or not Features.State.ESP then return end
+		local f = Instance.new("Folder")
+		f.Name = "NebulaESP"
+		f.Parent = c
+		local hl = Instance.new("Highlight")
+		hl.FillColor, hl.OutlineColor = THEME.Accent, WHITE
+		hl.FillTransparency, hl.OutlineTransparency = 0.6, 0.1
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Parent = f
+		local bb = Instance.new("BillboardGui")
+		bb.Adornee, bb.AlwaysOnTop = head, true
+		bb.Size, bb.StudsOffset = UDim2.fromOffset(140, 22), Vector3.new(0, 2.6, 0)
+		bb.Parent = f
+		label(bb, {
+			Size = UDim2.fromScale(1, 1), Text = p.DisplayName, Font = Enum.Font.GothamBold, TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.4,
+		})
+	end
+	if p.Character then task.spawn(apply, p.Character) end
+	table.insert(espConns, p.CharacterAdded:Connect(apply))
+end
+
+function Features.ESP(on)
+	Features.State.ESP = on
+	for _, cn in ipairs(espConns) do cn:Disconnect() end
+	table.clear(espConns)
+	for _, p in ipairs(Players:GetPlayers()) do
+		local f = p.Character and p.Character:FindFirstChild("NebulaESP")
+		if f then f:Destroy() end
+	end
+	if on then
+		for _, p in ipairs(Players:GetPlayers()) do espAttach(p) end
+		table.insert(espConns, Players.PlayerAdded:Connect(espAttach))
+	end
+end
+
+-- Fantasy graphics -------------------------------------------------
+local rtxObjs, rtxSaved = {}, nil
+function Features.RTX(on)
+	for _, o in ipairs(rtxObjs) do o:Destroy() end
+	table.clear(rtxObjs)
+	if on then
+		rtxSaved = rtxSaved or {
+			Brightness = Lighting.Brightness, ExposureCompensation = Lighting.ExposureCompensation,
+			EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+			EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale, GlobalShadows = Lighting.GlobalShadows,
+		}
+		Lighting.Brightness = 2.6
+		Lighting.ExposureCompensation = 0.3
+		Lighting.EnvironmentSpecularScale = 1
+		Lighting.EnvironmentDiffuseScale = 1
+		Lighting.GlobalShadows = true
+		local function add(class, props)
+			local o = Instance.new(class)
+			for k, v in pairs(props) do o[k] = v end
+			o.Name = "NebulaRTX"
+			o.Parent = Lighting
+			table.insert(rtxObjs, o)
+		end
+		add("BloomEffect", {Intensity = 0.55, Size = 28, Threshold = 1.05})
+		add("ColorCorrectionEffect", {Contrast = 0.18, Saturation = 0.22, Brightness = 0.02, TintColor = Color3.fromRGB(255, 244, 235)})
+		add("SunRaysEffect", {Intensity = 0.18, Spread = 0.9})
+		add("DepthOfFieldEffect", {FarIntensity = 0.12, FocusDistance = 60, InFocusRadius = 80, NearIntensity = 0})
+		if not Lighting:FindFirstChildOfClass("Atmosphere") then
+			add("Atmosphere", {
+				Density = 0.3, Offset = 0.25, Color = Color3.fromRGB(199, 215, 255),
+				Decay = Color3.fromRGB(106, 112, 140), Glare = 0.3, Haze = 1.2,
+			})
+		end
+	elseif rtxSaved then
+		for k, v in pairs(rtxSaved) do pcall(function() Lighting[k] = v end) end
+		rtxSaved = nil
+	end
+end
+
+-- Rejoin -----------------------------------------------------------
+function Features.Rejoin()
+	local ok = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) end)
+	if not ok then pcall(function() TeleportService:Teleport(game.PlaceId, player) end) end
+end
+
+-- Stop everything that runs on this client -------------------------
+function Features.StopAllClient()
+	Features.Noclip(false)
+	Features.Fly(false)
+	Features.ESP(false)
+	Features.RTX(false)
+	Features.State.Aimbot, Features.State.AimLock, Features.State.BallAim = false, false, false
+	lockTarget = nil
+	refreshAimLoop()
+end
+
+----------------------------------------------------------------
 -- MAIN MENU
 ----------------------------------------------------------------
 local function buildMenu()
-	local fitScale = math.clamp(math.min(viewport().X / 700, viewport().Y / 460), 0.55, 1)
+	local fitScale = math.clamp(math.min(viewport().X / 680, viewport().Y / 480), 0.55, 1)
 	local targetScale = fitScale
 
 	local main = new("CanvasGroup", {
 		Name = "Main",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(620, 390),
+		Size = UDim2.fromOffset(640, 430),
 		BackgroundColor3 = WHITE,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -266,7 +555,7 @@ local function buildMenu()
 
 	-- sidebar + content
 	local sidebar = new("Frame", {
-		Position = UDim2.fromOffset(12, 64), Size = UDim2.fromOffset(142, 314),
+		Position = UDim2.fromOffset(12, 64), Size = UDim2.fromOffset(142, 354),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.94, BorderSizePixel = 0, Parent = main,
 	}, { corner(14), stroke(Color3.fromRGB(190, 180, 255), 0.8) })
 
@@ -430,6 +719,61 @@ local function buildMenu()
 		return btn
 	end
 
+	local function input(scroll, name, placeholder, default, callback)
+		local r = row(scroll, 54)
+		label(r, {
+			Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.45, -14, 1, 0),
+			Text = name, Font = Enum.Font.GothamMedium,
+		})
+		local frame = new("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.new(0.55, -12, 0, 34),
+			BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, BorderSizePixel = 0, Parent = r,
+		}, { corner(10) })
+		local st = stroke(THEME.Accent, 0.6, 1.2)
+		st.Parent = frame
+		local box = new("TextBox", {
+			Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), BackgroundTransparency = 1,
+			Text = default ~= nil and tostring(default) or "", PlaceholderText = placeholder or "",
+			PlaceholderColor3 = THEME.Sub, ClearTextOnFocus = false, TextColor3 = THEME.Text,
+			Font = Enum.Font.GothamMedium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
+		})
+		box.Focused:Connect(function() tween(st, {Color = THEME.Accent2, Transparency = 0.1}, 0.2) end)
+		box.FocusLost:Connect(function()
+			tween(st, {Color = THEME.Accent, Transparency = 0.6}, 0.2)
+			if callback then task.spawn(callback, box.Text, box) end
+		end)
+		return box
+	end
+
+	local function playerList(scroll, onPick)
+		local r = row(scroll, 150)
+		local list = new("ScrollingFrame", {
+			Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -16), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = THEME.Accent,
+			CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = r,
+		}, { new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.Name}) })
+		local function refresh()
+			for _, c in ipairs(list:GetChildren()) do
+				if c:IsA("TextButton") then c:Destroy() end
+			end
+			for _, p in ipairs(Players:GetPlayers()) do
+				local b = new("TextButton", {
+					Name = p.Name, Size = UDim2.new(1, -4, 0, 28), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9,
+					Text = "  " .. p.DisplayName .. "  (@" .. p.Name .. ")", Font = Enum.Font.Gotham, TextSize = 12,
+					TextColor3 = THEME.Text, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false,
+					BorderSizePixel = 0, Parent = list,
+				}, { corner(8) })
+				b.MouseButton1Click:Connect(function()
+					onPick(p.Name)
+					notify("Selected: " .. p.Name)
+				end)
+			end
+		end
+		refresh()
+		return refresh
+	end
+
 	-- blur helper ---------------------------------------------------
 	local function setBlur(on)
 		if on then
@@ -502,42 +846,110 @@ local function buildMenu()
 	end)
 	infoCard(home, "Quick tip", "Add your own features with toggle(), slider() and button() inside any tab.", 66)
 
-	-- Visuals
-	local visuals = createPage("Visuals")
-	section(visuals, "Appearance")
-	toggle(visuals, "Background glow", "Soft animated light behind the window", true, function(v)
-		glowLayer.Visible = v
+	local T = {} -- feature toggles, so "Stop all" can reset them
+
+	-- Movement
+	local move = createPage("Movement")
+	section(move, "Movement")
+	T.noclip = toggle(move, "Noclip", "Walk through walls", false, function(on) Features.Noclip(on) end)
+	T.invisible = toggle(move, "Invisible", "Hide your character from everyone", false, function(on) fire("Invisible", on) end)
+	local flyBtn = button(move, "Fly: OFF", function() Features.Fly(not Features.State.Fly) end)
+	Features.FlyChanged = function(on) flyBtn.Text = on and "Fly: ON" or "Fly: OFF" end
+	slider(move, "Fly speed", 20, 250, 60, 0, function(v) Features.FlySpeed = v end)
+
+	-- Combat
+	local combat = createPage("Combat")
+	section(combat, "Combat")
+	T.aimbot = toggle(combat, "Aimbot", "Smoothly aims at the closest player", false, function(on) Features.Aimbot(on) end)
+	T.aimlock = toggle(combat, "Aim Lock", "Locks the camera on one target", false, function(on) Features.AimLock(on) end)
+	T.esp = toggle(combat, "ESP", "Highlights players through walls", false, function(on) Features.ESP(on) end)
+	T.hpfull = toggle(combat, "HP FULL", "Keep health at maximum", false, function(on) fire("HPFull", on) end)
+	slider(combat, "Aimbot FOV", 50, 600, 220, 0, function(v) Features.AimFOV = v end)
+	slider(combat, "Aimbot smoothness", 0.05, 1, 0.35, 2, function(v) Features.AimSmooth = v end)
+
+	-- Speed
+	local speedPage = createPage("Speed")
+	section(speedPage, "Speed")
+	T.speed = toggle(speedPage, "High speed", "Run faster than normal", false, function(on) fire("Speed", on) end)
+	input(speedPage, "Speed value", "120", 120, function(text, box)
+		local n = tonumber(text)
+		if not n then
+			notify("Enter a number", THEME.Bad)
+			box.Text = "120"
+			return
+		end
+		n = math.clamp(math.floor(n), 16, 500)
+		box.Text = tostring(n)
+		fire("SetSpeedValue", n)
 	end)
-	toggle(visuals, "Animated border", "Rotating gradient outline", true, function(v)
-		mainStroke.Enabled = v
+	fire("SetSpeedValue", 120)
+
+	-- Players
+	local plist = createPage("Players")
+	local nameBox, refreshList
+	section(plist, "Players")
+	button(plist, "Refresh player list", function() if refreshList then refreshList() end end)
+	refreshList = playerList(plist, function(n) if nameBox then nameBox.Text = n end end)
+	nameBox = input(plist, "Player name", "name or part of it", "")
+	button(plist, "Teleport to player", function() fire("TeleportTo", nameBox.Text) end)
+	button(plist, "Bring player", function() fire("BringPlayer", nameBox.Text) end)
+	button(plist, "Kick player", function() fire("KickPlayer", nameBox.Text) end)
+	button(plist, "Kick all players", function() fire("KickAll") end)
+	button(plist, "Rejoin", function() Features.Rejoin() end)
+	connect(Players.PlayerAdded, function() task.wait(0.2) refreshList() end)
+	connect(Players.PlayerRemoving, function() task.wait(0.2) refreshList() end)
+
+	-- Extras
+	local extras = createPage("Extras")
+	section(extras, "Extras")
+	button(extras, "Load skins (next skin)", function() fire("LoadSkin") end)
+	T.rtx = toggle(extras, "Fantasy graphics (RTX)", "Bloom, sun rays, colour grading, atmosphere", false, function(on) Features.RTX(on) end)
+
+	-- Blue Lock
+	local bl = createPage("Blue Lock")
+	section(bl, "Ball")
+	button(bl, "Bring ball", function() fire("BringBall") end)
+	button(bl, "Teleport to ball", function() fire("TeleportToBall") end)
+	button(bl, "Shoot (passes through players)", function() fire("Shoot") end)
+	T.ballphase = toggle(bl, "Ball passes through players", "Ball ignores player collisions", false, function(on) fire("BallPhase", on) end)
+	T.ballaim = toggle(bl, "Aimlock on ball", "Camera always looks at the ball", false, function(on) Features.BallAim(on) end)
+	T.ballstick = toggle(bl, "Ball sticks to me", "Ball follows you", false, function(on) fire("BallStick", on) end)
+	button(bl, "Stop all", function()
+		Features.BallAim(false)
+		T.ballphase.Set(false)
+		T.ballaim.Set(false)
+		T.ballstick.Set(false)
+		fire("StopBall")
+		notify("Blue Lock features stopped")
 	end)
-	slider(visuals, "Window transparency", 0, 0.6, 0.12, 2, function(v)
-		bg.BackgroundTransparency = v
-	end)
-	-- YOUR TOGGLES / SLIDERS HERE
 
 	-- Settings
+	local function stopAll()
+		Features.StopAllClient()
+		for _, t in pairs(T) do t.Set(false) end
+		fire("StopAll")
+		notify("All features stopped", THEME.Good)
+	end
 	local settings = createPage("Settings")
-	section(settings, "Interface")
+	section(settings, "Appearance")
+	toggle(settings, "Background glow", "Soft animated light behind the window", true, function(v) glowLayer.Visible = v end)
+	toggle(settings, "Animated border", "Rotating gradient outline", true, function(v) mainStroke.Enabled = v end)
+	slider(settings, "Window transparency", 0, 0.6, 0.12, 2, function(v) bg.BackgroundTransparency = v end)
 	slider(settings, "UI scale", 0.5, 1.4, fitScale, 2, function(v)
 		targetScale = v
 		uiScale.Scale = v
 	end)
 	toggle(settings, "Background blur", "Blur the game behind the menu", false, setBlur)
-	infoCard(settings, "Toggle key", "Press " .. CONFIG.ToggleKey.Name .. " to show or hide the menu.", 62)
-	section(settings, "Danger zone")
+	section(settings, "Panel")
+	infoCard(settings, "Access level", "Role: " .. tostring(player:GetAttribute("NebulaRole") or "?") .. "   |   Hide / show: " .. CONFIG.ToggleKey.Name, 62)
+	button(settings, "Stop all features", stopAll)
 	button(settings, "Unload UI", function() closeUI() end)
 
-	-- About
-	local about = createPage("About")
-	infoCard(about, CONFIG.Name .. "  " .. CONFIG.Version, "Modern glass interface with an animated login intro, smooth tabs and clean controls.", 84)
-	infoCard(about, "Made for you", "Colors live in THEME at the top of the script. Change them to restyle everything.", 84)
-
 	-- SIDEBAR TABS --------------------------------------------------
-	local tabs = { {"Home"}, {"Visuals"}, {"Settings"}, {"About"} }
+	local tabs = { {"Home"}, {"Movement"}, {"Combat"}, {"Speed"}, {"Players"}, {"Extras"}, {"Blue Lock"}, {"Settings"} }
 
 	local pill = new("Frame", {
-		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 36),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.55, BorderSizePixel = 0, Parent = sidebar,
 	}, { corner(11), gradient(THEME.Accent, THEME.Accent2, 25), stroke(WHITE, 0.7) })
 
@@ -561,9 +973,9 @@ local function buildMenu()
 	end
 
 	for i, t in ipairs(tabs) do
-		local y = 8 + (i - 1) * 46
+		local y = 8 + (i - 1) * 42
 		local b = new("TextButton", {
-			Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 40),
+			Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 36),
 			BackgroundTransparency = 1, Text = t[1], Font = Enum.Font.GothamSemibold,
 			TextSize = 14, TextColor3 = THEME.Sub, TextXAlignment = Enum.TextXAlignment.Left,
 			AutoButtonColor = false, Parent = sidebar,
@@ -818,6 +1230,20 @@ local function buildLogin(onSuccess)
 		if busy then return end
 		busy = true
 		continueBtn.Text = "..."
+		status.Text = "Checking access..."
+		status.TextColor3 = THEME.Sub
+		local waited = 0
+		while player:GetAttribute("NebulaRole") == nil and waited < 6 do
+			task.wait(0.1)
+			waited += 0.1
+		end
+		if (player:GetAttribute("NebulaRole") or "None") == "None" then
+			continueBtn.Text = "CONTINUE"
+			status.Text = "VIP only"
+			status.TextColor3 = THEME.Bad
+			busy = false
+			return
+		end
 		status.Text = "Loading..."
 		tween(fill, {Size = UDim2.fromScale(1, 1)}, 1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
 		task.wait(1.25)
