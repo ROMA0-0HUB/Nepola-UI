@@ -1,0 +1,249 @@
+
+-- NEBULA GLASS UI v2.0
+-- Glassmorphism Interface
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+
+local old = CoreGui:FindFirstChild("NebulaGlass")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NebulaGlass"
+gui.ResetOnSpawn = false
+gui.Parent = CoreGui
+
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+end
+
+local function stroke(obj, color, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Transparency = transparency or 0.4
+    s.Thickness = 1
+    s.Parent = obj
+end
+
+local function tween(obj, props)
+    TweenService:Create(obj, TweenInfo.new(
+        0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out
+    ), props):Play()
+end
+
+-- Main window
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(530, 340)
+main.Position = UDim2.new(0.5, -265, 0.5, -170)
+main.BackgroundColor3 = Color3.fromRGB(18, 20, 34)
+main.BackgroundTransparency = 0.16
+main.Parent = gui
+corner(main, 18)
+stroke(main, Color3.fromRGB(145, 120, 255), 0.25)
+
+-- Gradient
+local gradient = Instance.new("UIGradient")
+gradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 30, 54)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 17, 30))
+})
+gradient.Rotation = 35
+gradient.Parent = main
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 65)
+header.BackgroundTransparency = 1
+header.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(0, 230, 1, 0)
+title.Position = UDim2.fromOffset(20, 0)
+title.BackgroundTransparency = 1
+title.Text = "✦  NEBULA"
+title.TextColor3 = Color3.fromRGB(220, 215, 255)
+title.TextSize = 24
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = header
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(38, 38)
+close.Position = UDim2.new(1, -52, 0, 13)
+close.BackgroundColor3 = Color3.fromRGB(120, 75, 190)
+close.BackgroundTransparency = 0.35
+close.Text = "−"
+close.TextColor3 = Color3.new(1, 1, 1)
+close.TextSize = 25
+close.Font = Enum.Font.GothamBold
+close.Parent = header
+corner(close, 12)
+
+-- Sidebar
+local sidebar = Instance.new("Frame")
+sidebar.Position = UDim2.fromOffset(14, 75)
+sidebar.Size = UDim2.fromOffset(145, 250)
+sidebar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+sidebar.BackgroundTransparency = 0.94
+sidebar.Parent = main
+corner(sidebar, 14)
+stroke(sidebar, Color3.fromRGB(160, 150, 255), 0.75)
+
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.Padding = UDim.new(0, 9)
+sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+sideLayout.Parent = sidebar
+
+local sidePadding = Instance.new("UIPadding")
+sidePadding.PaddingTop = UDim.new(0, 12)
+sidePadding.Parent = sidebar
+
+-- Content
+local content = Instance.new("Frame")
+content.Position = UDim2.fromOffset(174, 78)
+content.Size = UDim2.new(1, -190, 1, -94)
+content.BackgroundTransparency = 1
+content.Parent = main
+
+local heading = Instance.new("TextLabel")
+heading.Size = UDim2.new(1, 0, 0, 35)
+heading.BackgroundTransparency = 1
+heading.Text = "Dashboard"
+heading.TextColor3 = Color3.new(1, 1, 1)
+heading.TextSize = 21
+heading.Font = Enum.Font.GothamBold
+heading.TextXAlignment = Enum.TextXAlignment.Left
+heading.Parent = content
+
+local info = Instance.new("TextLabel")
+info.Position = UDim2.fromOffset(0, 36)
+info.Size = UDim2.new(1, 0, 0, 30)
+info.BackgroundTransparency = 1
+info.Text = "Welcome, " .. player.DisplayName
+info.TextColor3 = Color3.fromRGB(170, 175, 200)
+info.TextSize = 13
+info.Font = Enum.Font.Gotham
+info.TextXAlignment = Enum.TextXAlignment.Left
+info.Parent = content
+
+local function glassButton(parent, text, y)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -12, 0, 43)
+    btn.Position = UDim2.fromOffset(6, y)
+    btn.BackgroundColor3 = Color3.fromRGB(115, 95, 210)
+    btn.BackgroundTransparency = 0.55
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(245, 243, 255)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.GothamSemibold
+    btn.AutoButtonColor = false
+    btn.Parent = parent
+    corner(btn, 12)
+    stroke(btn, Color3.fromRGB(190, 175, 255), 0.55)
+
+    btn.MouseEnter:Connect(function()
+        tween(btn, {BackgroundTransparency = 0.25})
+    end)
+    btn.MouseLeave:Connect(function()
+        tween(btn, {BackgroundTransparency = 0.55})
+    end)
+
+    return btn
+end
+
+local pages = {}
+
+local function showPage(name, description)
+    heading.Text = name
+    info.Text = description
+end
+
+local names = {
+    {"⌂  Home", "Home"},
+    {"◈  Visuals", "Visuals"},
+    {"⚙  Settings", "Settings"},
+    {"✦  About", "About"}
+}
+
+for _, item in ipairs(names) do
+    local btn = glassButton(sidebar, item[1], 0)
+    btn.MouseButton1Click:Connect(function()
+        showPage(item[2], "NEBULA Glass Interface")
+    end)
+end
+
+local status = Instance.new("TextLabel")
+status.Position = UDim2.fromOffset(0, 95)
+status.Size = UDim2.new(1, 0, 0, 70)
+status.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+status.BackgroundTransparency = 0.94
+status.Text = "✦  NEBULA GLASS\nInterface loaded successfully"
+status.TextColor3 = Color3.fromRGB(205, 200, 255)
+status.TextSize = 14
+status.Font = Enum.Font.GothamMedium
+status.Parent = content
+corner(status, 14)
+stroke(status, Color3.fromRGB(150, 130, 255), 0.7)
+
+-- Minimize and floating reopen button
+local reopen = Instance.new("TextButton")
+reopen.Size = UDim2.fromOffset(52, 52)
+reopen.Position = UDim2.new(0, 20, 0.5, -26)
+reopen.BackgroundColor3 = Color3.fromRGB(100, 75, 190)
+reopen.BackgroundTransparency = 0.2
+reopen.Text = "✦"
+reopen.TextColor3 = Color3.new(1, 1, 1)
+reopen.TextSize = 25
+reopen.Font = Enum.Font.GothamBold
+reopen.Visible = false
+reopen.Parent = gui
+corner(reopen, 18)
+stroke(reopen, Color3.fromRGB(200, 180, 255), 0.25)
+
+close.MouseButton1Click:Connect(function()
+    main.Visible = false
+    reopen.Visible = true
+end)
+
+reopen.MouseButton1Click:Connect(function()
+    main.Visible = true
+    reopen.Visible = false
+end)
+
+-- Drag window
+local dragging = false
+local dragStart, startPos
+
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+    end
+end)
+
+header.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
