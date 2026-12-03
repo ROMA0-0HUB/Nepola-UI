@@ -1,12 +1,13 @@
 --[[
-	NEPOLA GLASS UI  v3  (ULTRA)
-	- Cinematic login: star convergence, shockwaves, scan line, synthwave grid floor,
-	  card unfolds from a light line, scramble-decode title, glitch, typed status,
-	  segmented progress + % counter, TV-collapse exit with flash
-	- Menu: aurora blobs, cursor spotlight, cursor trail, shimmer buttons, shining titles,
-	  glowing tab pill, slide pages, squishy toggles, glowing sliders, entrance shockwaves
-	- Settings: accent presets, custom hue, rainbow mode, transparency, animation speed,
-	  particles, spotlight, trail, FPS overlay, rebindable key, auto-save, saved profiles
+	NEPOLA GLASS UI  v3.1  (ULTRA)
+	Layout:
+	  Home       -> Dashboard only (profile, FPS / ping / players, quick access)
+	  Character  -> Movement (speed), Flight, Abilities (No Cooldown, Invisible), Reset
+	  Players    -> Target picker, Teleport, Moderation, Server
+	  Football   -> Ball control, Shooting, Ball modes
+	  Extras     -> Avatars, Graphics
+	  Settings   -> Appearance, Animation, Interface, Saved profiles
+	  About      -> Info + server
 ]]
 
 local Players          = game:GetService("Players")
@@ -29,7 +30,7 @@ local player = Players.LocalPlayer
 local CONFIG = {
 	Name      = "NEPOLA",
 	Tagline   = "GLASS INTERFACE  //  ULTRA",
-	Version   = "v3.0",
+	Version   = "v3.1",
 	ToggleKey = Enum.KeyCode.RightShift,
 }
 
@@ -1718,6 +1719,7 @@ local function buildMenu()
 	local highSpeed, speedVal, baseSpeed = false, 120, 16
 	local invisEnabled, noCooldownEnabled = false, false
 	local ncT = 0
+	local selectTabRef = function() end -- assigned once the sidebar is built
 
 	local function applySpeed()
 		local _, hum = getChar()
@@ -1757,7 +1759,7 @@ local function buildMenu()
 	end)
 
 	----------------------------------------------------------------
-	-- HOME
+	-- HOME  (dashboard only)
 	----------------------------------------------------------------
 	local home = createPage("Home")
 	header(home, "Dashboard", "نظرة عامة وتحكم سريع")
@@ -1822,8 +1824,26 @@ local function buildMenu()
 		plrL.TextColor3 = THEME.Accent2
 	end)
 
-	section(home, "Speed Controls")
-	local tSpeed = toggle(home, "تفعيل السرعة العالية", "تثبيت سرعة الحركة", false, function(v)
+	section(home, "Quick Access")
+	buttonRow(home, {
+		{"Character", function() selectTabRef("Character") end},
+		{"Players",   function() selectTabRef("Players") end},
+		{"Football",  function() selectTabRef("Football") end},
+	})
+	buttonRow(home, {
+		{"Extras",   function() selectTabRef("Extras") end},
+		{"Settings", function() selectTabRef("Settings") end},
+		{"About",    function() selectTabRef("About") end},
+	})
+
+	----------------------------------------------------------------
+	-- CHARACTER  (speed / fly / abilities)
+	----------------------------------------------------------------
+	local charTab = createPage("Character")
+	header(charTab, "Character", "الحركة والقدرات الخاصة بشخصيتك")
+
+	section(charTab, "Movement")
+	local tSpeed = toggle(charTab, "تفعيل السرعة العالية", "تثبيت سرعة الحركة", false, function(v)
 		highSpeed = v
 		if not v then
 			local _, hum = getChar()
@@ -1832,20 +1852,37 @@ local function buildMenu()
 			applySpeed()
 		end
 	end)
-	local sSpeed = slider(home, "قيمة السرعة", 16, 500, speedVal, 0, function(v)
+	local sSpeed = slider(charTab, "قيمة السرعة", 16, 500, speedVal, 0, function(v)
 		speedVal = v
 		if highSpeed then applySpeed() end
 	end)
-	section(home, "Character Abilities")
-	local tNoCd = toggle(home, "No Cooldown", "إزالة الكولداون للكرة والقتال وغيرها", false, function(v)
+
+	section(charTab, "Flight")
+	buttonRow(charTab, {
+		{"فتح لوحة الطيران", function() openFlyGui() end},
+		{"إيقاف الطيران", function() stopFly() end, danger = true},
+	})
+
+	section(charTab, "Abilities")
+	local tNoCd = toggle(charTab, "No Cooldown", "إزالة الكولداون للكرة والقتال وغيرها", false, function(v)
 		noCooldownEnabled = v
 		if v then applyNoCooldown() end
 	end)
-	local tInvis = toggle(home, "الاختفاء", "إخفاء شخصيتك", false, function(v)
+	local tInvis = toggle(charTab, "الاختفاء", "إخفاء شخصيتك", false, function(v)
 		invisEnabled = v
 		setInvisible(v)
 	end)
-	buttonRow(home, {{"الطيران  (FLY)", function() openFlyGui() end}})
+
+	section(charTab, "Reset")
+	buttonRow(charTab, {
+		{"إعادة ضبط الشخصية", function()
+			tSpeed.Set(false)
+			tInvis.Set(false)
+			tNoCd.Set(false)
+			stopFly()
+			notify("Character", "تمت إعادة الضبط", "good")
+		end, danger = true},
+	})
 
 	----------------------------------------------------------------
 	-- PLAYERS
@@ -1965,7 +2002,7 @@ local function buildMenu()
 		task.defer(refreshList)
 	end)
 
-	section(playersTab, "Target Actions")
+	section(playersTab, "Teleport")
 	buttonRow(playersTab, {
 		{"انتقال إلى لاعب", function()
 			local t = needTarget(); if not t then return end
@@ -1977,11 +2014,12 @@ local function buildMenu()
 			local t = needTarget(); if t then bringPlayerLocally(t) end
 		end},
 	})
+	section(playersTab, "Moderation (Local)")
 	buttonRow(playersTab, {
 		{"قتل لاعب", function() local t = needTarget(); if t then killPlayerLocally(t) end end, danger = true},
 		{"طرد لاعب", function() local t = needTarget(); if t then kickPlayerLocally(t) end end, danger = true},
 	})
-	section(playersTab, "Server Actions")
+	section(playersTab, "Server")
 	buttonRow(playersTab, {
 		{"طرد الجميع", function()
 			for _, p in ipairs(Players:GetPlayers()) do
@@ -1995,25 +2033,11 @@ local function buildMenu()
 	})
 
 	----------------------------------------------------------------
-	-- EXTRAS
-	----------------------------------------------------------------
-	local extrasTab = createPage("Extras")
-	header(extrasTab, "Extras", "السكنات والجرافيك")
-	section(extrasTab, "Avatars")
-	buttonRow(extrasTab, {{"تحميل السكنات", function() openSkinPicker() end}})
-	section(extrasTab, "Graphics")
-	toggle(extrasTab, "الجرافيك الخيالي (RTX)", "إضاءة وتباين وظلال وأجواء محسّنة", false, function(v)
-		pcall(function()
-			if v then enableRtx() else clearRtx() end
-		end)
-	end)
-
-	----------------------------------------------------------------
 	-- FOOTBALL
 	----------------------------------------------------------------
 	local footballTab = createPage("Football")
 	header(footballTab, "Football", "التحكم في الكرة")
-	section(footballTab, "Ball Movement")
+	section(footballTab, "Ball Control")
 	buttonRow(footballTab, {
 		{"جلب الكرة", function()
 			local ball, _, hrp = findBall(), nil, select(3, getChar())
@@ -2113,6 +2137,20 @@ local function buildMenu()
 				end
 			end
 		end
+	end)
+
+	----------------------------------------------------------------
+	-- EXTRAS
+	----------------------------------------------------------------
+	local extrasTab = createPage("Extras")
+	header(extrasTab, "Extras", "السكنات والجرافيك")
+	section(extrasTab, "Avatars")
+	buttonRow(extrasTab, {{"تحميل السكنات", function() openSkinPicker() end}})
+	section(extrasTab, "Graphics")
+	toggle(extrasTab, "الجرافيك الخيالي (RTX)", "إضاءة وتباين وظلال وأجواء محسّنة", false, function(v)
+		pcall(function()
+			if v then enableRtx() else clearRtx() end
+		end)
 	end)
 
 	----------------------------------------------------------------
@@ -2453,21 +2491,22 @@ local function buildMenu()
 	end}})
 
 	----------------------------------------------------------------
-	-- SIDEBAR TABS
+	-- SIDEBAR TABS  (7 tabs, compact spacing)
 	----------------------------------------------------------------
+	local TAB_STEP, TAB_H = 38, 34
 	local tabs = {
-		{"Home", "🏠"}, {"Players", "👥"}, {"Extras", "✨"},
-		{"Football", "⚽"}, {"Settings", "⚙"}, {"About", "ℹ"},
+		{"Home", "🏠"}, {"Character", "🧍"}, {"Players", "👥"}, {"Football", "⚽"},
+		{"Extras", "✨"}, {"Settings", "⚙"}, {"About", "ℹ"},
 	}
 	local pillGlow = new("Frame", {
-		Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 0, 52),
+		Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 0, TAB_H + 12),
 		BackgroundColor3 = THEME.Accent, BackgroundTransparency = 0.82, BorderSizePixel = 0,
 		ZIndex = 0, Parent = sidebar,
 	}, {corner(16)})
 	bindTheme(pillGlow, "BackgroundColor3", "Accent")
 	TweenService:Create(pillGlow, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = 0.92}):Play()
 	local pill = new("Frame", {
-		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 40),
+		Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, TAB_H),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.55, BorderSizePixel = 0, Parent = sidebar,
 	}, {corner(12), stroke(WHITE, 0.7)})
 	local pillG = bindGradient(new("UIGradient", {Rotation = 25, Parent = pill}), "accent")
@@ -2496,22 +2535,24 @@ local function buildMenu()
 		animateIn(scrolls[name])
 		tween(g, {GroupTransparency = 0, Position = UDim2.fromOffset(0, 0)}, 0.45, Enum.EasingStyle.Back)
 		local y = tabButtons[name].Position.Y.Offset
-		tween(pill, {Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 34)}, 0.18)
+		tween(pill, {Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, TAB_H - 6)}, 0.18)
 		tween(pillGlow, {Position = UDim2.fromOffset(2, y - 6)}, 0.28, Enum.EasingStyle.Back)
 		after(0.12, function()
-			tween(pill, {Size = UDim2.new(1, -16, 0, 40)}, 0.4, Enum.EasingStyle.Back)
+			tween(pill, {Size = UDim2.new(1, -16, 0, TAB_H)}, 0.4, Enum.EasingStyle.Back)
 		end)
 		for n, b in pairs(tabButtons) do
 			tween(b, {TextColor3 = (n == name) and THEME.Text or THEME.Sub}, 0.2)
 		end
 		local sel = tabButtons[name]
-		tween(sel, {TextSize = 17}, 0.12)
+		tween(sel, {TextSize = 16}, 0.12)
 		after(0.14, function() tween(sel, {TextSize = 14}, 0.3, Enum.EasingStyle.Back) end)
 	end
+	selectTabRef = selectTab
+
 	for i, t in ipairs(tabs) do
-		local y = 8 + (i - 1) * 44
+		local y = 8 + (i - 1) * TAB_STEP
 		local b = new("TextButton", {
-			Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 40),
+			Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, TAB_H),
 			BackgroundTransparency = 1, Text = t[2] .. "   " .. t[1], Font = Enum.Font.GothamSemibold,
 			TextSize = 14, TextColor3 = THEME.Sub, TextXAlignment = Enum.TextXAlignment.Left,
 			AutoButtonColor = false, Parent = sidebar,
@@ -2635,7 +2676,7 @@ local function buildMenu()
 		local y = b.Position.Y.Offset
 		b.Position = UDim2.fromOffset(-40, y)
 		b.TextTransparency = 1
-		after(0.35 + i * 0.08, function()
+		after(0.3 + i * 0.07, function()
 			tween(b, {Position = UDim2.fromOffset(8, y), TextTransparency = 0}, 0.55, Enum.EasingStyle.Back)
 		end)
 	end
